@@ -1,0 +1,64 @@
+{
+  "name": "oh-my-opennewma",
+  "version": "0.1.0-mvp",
+  "description": "ModelIDE plugin for OpenCode – opinionated training-platform agent configuration",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./tui": {
+      "import": "./dist/tui.js",
+      "types": "./dist/tui.d.ts"
+    }
+  },
+  "bin": {
+    "oh-my-opennewma": "./dist/cli/index.js"
+  },
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "ai",
+    "agents",
+    "orchestration",
+    "llm",
+    "modelide",
+    "training-platform"
+  ],
+  "files": [
+    "dist",
+    "oh-my-opennewma.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:plugin": "bun build src/index.ts src/tui.ts --outdir dist --target bun --external @opencode-ai/plugin --external @opencode-ai/plugin/* --external @opencode-ai/sdk --external @opencode-ai/sdk/* --external @modelcontextprotocol/sdk --external zod",
+    "build:cli": "bun build src/cli/index.ts --outdir dist/cli --target bun",
+    "build": "bun run build:plugin && bun run build:cli",
+    "generate-schema": "bun run scripts/generate-schema.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "lint": "biome check src/ tests/",
+    "lint:fix": "biome check --write src/ tests/",
+    "check": "biome check --write src/ tests/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1",
+    "@opencode-ai/plugin": "^1",
+    "@opencode-ai/sdk": "^1",
+    "zod-to-json-schema": "^3.25.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2",
+    "bun-types": "^1",
+    "typescript": "^5.8",
+    "zod": "^3.25.0"
+  },
+  "peerDependencies": {
+    "zod": "^3.25.0"
+  }
+}
