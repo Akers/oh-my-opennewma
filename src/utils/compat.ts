@@ -23,16 +23,17 @@ function collectStream(
 ): () => Promise<string> {
   if (!stream) return () => Promise.resolve('');
   const chunks: Buffer[] = [];
-  stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-  return () =>
-    new Promise<string>((resolve, reject) => {
-      if (!stream.readable) {
-        resolve(Buffer.concat(chunks).toString('utf-8'));
-        return;
-      }
-      stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
-      stream.on('error', reject);
+  let settled: Promise<string> | null = null;
+  const done = new Promise<string>((resolve, reject) => {
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    stream.on('end', () => {
+      const result = Buffer.concat(chunks).toString('utf-8');
+      settled = Promise.resolve(result);
+      resolve(result);
     });
+    stream.on('error', reject);
+  });
+  return () => settled ?? done;
 }
 
 /**

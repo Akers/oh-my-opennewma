@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { getConfigDir } from './paths';
 
@@ -18,7 +18,7 @@ const LEGACY_FILENAMES = [
  *
  * Checks the OpenCode config directory for oh-my-opencode-slim.json
  * and oh-my-opencode-slim.jsonc. Does NOT parse them — just detects
- * their presence for migration warnings.
+ * their presence and byte size for migration warnings.
  */
 export function detectLegacyConfig(): LegacyConfigResult {
   const configDir = getConfigDir();
@@ -28,8 +28,8 @@ export function detectLegacyConfig(): LegacyConfigResult {
 
     try {
       if (existsSync(fullPath)) {
-        const content = readFileSync(fullPath, 'utf-8');
-        return { found: true, path: fullPath, size: content.length };
+        const size = statSync(fullPath).size;
+        return { found: true, path: fullPath, size };
       }
     } catch {
       // File doesn't exist or can't be read

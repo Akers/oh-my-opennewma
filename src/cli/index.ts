@@ -1,40 +1,6 @@
 #!/usr/bin/env bun
 import { doctor, parseDoctorArgs } from './doctor';
-import { getGeneratedPresetNames, isGeneratedPresetName } from './providers';
-import type { BooleanArg, InstallArgs } from './types';
-
-function _parseArgs(args: string[]): InstallArgs {
-  const result: InstallArgs = {
-    tui: true,
-    skills: 'yes',
-  };
-
-  for (const arg of args) {
-    if (arg === '--no-tui') {
-      result.tui = false;
-    } else if (arg.startsWith('--skills=')) {
-      result.skills = arg.split('=')[1] as BooleanArg;
-    } else if (arg.startsWith('--preset=')) {
-      const preset = arg.split('=')[1];
-      if (!isGeneratedPresetName(preset)) {
-        console.error(
-          `Unsupported preset: ${preset}. Available presets: ${getGeneratedPresetNames().join(', ')}`,
-        );
-        process.exit(1);
-      }
-      result.preset = preset;
-    } else if (arg === '--dry-run') {
-      result.dryRun = true;
-    } else if (arg === '--reset') {
-      result.reset = true;
-    } else if (arg === '-h' || arg === '--help') {
-      printHelp();
-      process.exit(0);
-    }
-  }
-
-  return result;
-}
+import { getGeneratedPresetNames } from './providers';
 
 function printHelp(): void {
   console.log(`

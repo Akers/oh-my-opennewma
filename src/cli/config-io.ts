@@ -1,9 +1,12 @@
 import {
-  copyFileSync,
+  closeSync,
   existsSync,
+  fsyncSync,
+  openSync,
   readFileSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { ensureConfigDir, getExistingConfigPath, getLiteConfig } from './paths';
@@ -51,34 +54,155 @@ function getPluginEntry(): string {
 }
 
 /**
- * Strip JSON comments (single-line // and multi-line) and trailing commas for JSONC support.
+ * Strip JSON comments (single-line // and multi-line) and trailing commas
+ * for JSONC support. Uses a character-level state machine to correctly
+ * handle escaped quotes and backslashes inside string literals.
+ * Trailing comma removal is done in the same pass, respecting strings.
  */
 export function stripJsonComments(json: string): string {
-  const commentPattern = /\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g;
-  const trailingCommaPattern = /\\"|"(?:\\"|[^"])*"|(,)(\s*[}\]])/g;
+  let result = '';
+  let i = 0;
+  const len = json.length;
 
-  return json
-    .replace(commentPattern, (match, commentGroup) =>
-      commentGroup ? '' : match,
-    )
-    .replace(trailingCommaPattern, (match, comma, closing) =>
-      comma ? closing : match,
-    );
+  while (i < len) {
+    const ch = json[i];
+
+    // String literal — copy verbatim (including escape sequences)
+    if (ch === '"') {
+      result += ch;
+      i++;
+      while (i < len) {
+        const strCh = json[i];
+        result += strCh;
+        if (strCh === '\\' && i + 1 < len) {
+          i++;
+          result += json[i];
+          i++;
+          continue;
+        }
+        if (strCh === '"') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    // Single-line comment — skip until newline
+    if (ch === '/' && i + 1 < len && json[i + 1] === '/') {
+      i += 2;
+      while (i < len && json[i] !== '\n') {
+        i++;
+      }
+      continue;
+    }
+
+    // Multi-line comment — skip until */
+    if (ch === '/' && i + 1 < len && json[i + 1] === '*') {
+      i += 2;
+      while (i < len) {
+        if (json[i] === '*' && i + 1 < len && json[i + 1] === '/') {
+          i += 2;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    result += ch;
+    i++;
+  }
+
+  // Remove trailing commas before } or ] (outside strings)
+  // Second pass with string awareness
+  let cleaned = '';
+  let j = 0;
+  while (j < result.length) {
+    const c = result[j];
+
+    // Skip over string literals in second pass too
+    if (c === '"') {
+      cleaned += c;
+      j++;
+      while (j < result.length) {
+        cleaned += result[j];
+        if (result[j] === '\\' && j + 1 < result.length) {
+          j++;
+          cleaned += result[j];
+          j++;
+          continue;
+        }
+        if (result[j] === '"') {
+          j++;
+          break;
+        }
+        j++;
+      }
+      continue;
+    }
+
+    if (c === ',') {
+      // Look ahead for } or ], skipping whitespace
+      let k = j + 1;
+      while (k < result.length && /\s/.test(result[k])) k++;
+      if (k < result.length && (result[k] === '}' || result[k] === ']')) {
+        j++; // skip the trailing comma
+        continue;
+      }
+    }
+
+    cleaned += c;
+    j++;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Write JSON to a file atomically using tmp + fsync + rename.
+ * Cleans up tmp on failure. Does NOT create backup files.
+ */
+function atomicWriteJson(filePath: string, data: unknown): void {
+  const tmpPath = `${filePath}.tmp`;
+  const content = `${JSON.stringify(data, null, 2)}\n`;
+  try {
+    const fd = openSync(tmpPath, 'w');
+    try {
+      writeFileSync(fd, content);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
+  }
 }
 
 export function parseConfigFile(path: string): {
   config: OpenCodeConfig | null;
   error?: string;
+  exists: boolean;
 } {
   try {
-    if (!existsSync(path)) return { config: null };
+    if (!existsSync(path)) return { config: null, exists: false };
     const stat = statSync(path);
-    if (stat.size === 0) return { config: null };
+    if (stat.size === 0) return { config: null, exists: true };
     const content = readFileSync(path, 'utf-8');
-    if (content.trim().length === 0) return { config: null };
-    return { config: JSON.parse(stripJsonComments(content)) as OpenCodeConfig };
+    if (content.trim().length === 0) return { config: null, exists: true };
+    return {
+      config: JSON.parse(stripJsonComments(content)) as OpenCodeConfig,
+      exists: true,
+    };
   } catch (err) {
-    return { config: null, error: String(err) };
+    return { config: null, error: String(err), exists: true };
   }
 }
 
@@ -87,8 +211,9 @@ export function parseConfig(path: string): {
   error?: string;
 } {
   const result = parseConfigFile(path);
-  if (result.config || result.error) return result;
+  if (result.config || result.error || result.exists) return result;
 
+  // Only try .jsonc if .json truly does not exist
   if (path.endsWith('.json')) {
     const jsoncPath = path.replace(/\.json$/, '.jsonc');
     return parseConfigFile(jsoncPath);
@@ -100,18 +225,7 @@ export function parseConfig(path: string): {
  * Write config to file atomically.
  */
 export function writeConfig(configPath: string, config: OpenCodeConfig): void {
-  const tmpPath = `${configPath}.tmp`;
-  const bakPath = `${configPath}.bak`;
-  const content = `${JSON.stringify(config, null, 2)}\n`;
-
-  // Backup existing config if it exists
-  if (existsSync(configPath)) {
-    copyFileSync(configPath, bakPath);
-  }
-
-  // Atomic write pattern: write to tmp, then rename
-  writeFileSync(tmpPath, content);
-  renameSync(tmpPath, configPath);
+  atomicWriteJson(configPath, config);
 }
 
 export async function addPluginToOpenCodeConfig(): Promise<ConfigMergeResult> {
@@ -170,19 +284,7 @@ export function writeLiteConfig(
   try {
     ensureConfigDir();
     const config = generateLiteConfig(installConfig);
-
-    // Atomic write for lite config too
-    const tmpPath = `${configPath}.tmp`;
-    const bakPath = `${configPath}.bak`;
-    const content = `${JSON.stringify(config, null, 2)}\n`;
-
-    if (existsSync(configPath)) {
-      copyFileSync(configPath, bakPath);
-    }
-
-    writeFileSync(tmpPath, content);
-    renameSync(tmpPath, configPath);
-
+    atomicWriteJson(configPath, config);
     return { success: true, configPath };
   } catch (err) {
     return {
@@ -233,11 +335,15 @@ export function detectCurrentConfig(): DetectedConfig {
       const models = Object.values(agents)
         .map((a) => a?.model)
         .filter(Boolean);
-      result.hasOpenAI = models.some((m) => m?.startsWith('openai/'));
-      result.hasAnthropic = models.some((m) => m?.startsWith('anthropic/'));
-      result.hasCopilot = models.some((m) => m?.startsWith('github-copilot/'));
-      result.hasZaiPlan = models.some((m) => m?.startsWith('zai-coding-plan/'));
-      result.hasOpencodeZen = models.some((m) => m?.startsWith('opencode/'));
+      result.hasOpenAI ||= models.some((m) => m?.startsWith('openai/'));
+      result.hasAnthropic ||= models.some((m) => m?.startsWith('anthropic/'));
+      result.hasCopilot ||= models.some((m) =>
+        m?.startsWith('github-copilot/'),
+      );
+      result.hasZaiPlan ||= models.some((m) =>
+        m?.startsWith('zai-coding-plan/'),
+      );
+      result.hasOpencodeZen ||= models.some((m) => m?.startsWith('opencode/'));
     }
 
     if (configObj.tmux && typeof configObj.tmux === 'object') {

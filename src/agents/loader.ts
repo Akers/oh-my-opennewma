@@ -15,9 +15,9 @@ const LOCALES: Record<Language, Record<BuiltinAgentId, AgentLocale>> = {
  * Falls back to 'zh-CN' if the language is not supported.
  */
 export function getLocaleForLanguage(
-  lang: Language,
+  lang: string,
 ): Record<BuiltinAgentId, AgentLocale> {
-  return LOCALES[lang] ?? LOCALES['zh-CN'];
+  return LOCALES[lang as Language] ?? LOCALES['zh-CN'];
 }
 
 /**

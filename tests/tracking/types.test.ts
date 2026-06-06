@@ -8,7 +8,6 @@ describe('createEmptyRunSummary', () => {
     expect(summary.sessionId).toBe('session-1');
     expect(summary.agent).toBe('orchestrator');
     expect(summary.status).toBe('running');
-    expect(summary.totalEvents).toBe(0);
     expect(summary.startedAt).toBeDefined();
     expect(typeof summary.startedAt).toBe('string');
   });
@@ -34,7 +33,6 @@ describe('RunSummary type', () => {
       startedAt: new Date().toISOString(),
       agent: 'orchestrator',
       status: 'success',
-      totalEvents: 5,
     };
     expect(summary.status).toBe('success');
   });

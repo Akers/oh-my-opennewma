@@ -4,6 +4,14 @@ import { crossSpawn } from '../utils/compat';
 
 let cachedOpenCodePath: string | null = null;
 
+/**
+ * Reset the cached opencode path. Useful for testing or when the
+ * installation state changes during a long-running process.
+ */
+export function resetOpenCodePathCache(): void {
+  cachedOpenCodePath = null;
+}
+
 function resolvePathCommand(command: string): string | null {
   try {
     const resolver = process.platform === 'win32' ? 'where' : 'which';

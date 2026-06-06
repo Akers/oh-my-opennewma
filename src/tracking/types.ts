@@ -16,10 +16,8 @@ export interface RunSummary {
   agent: string;
   /** Model provider/model used */
   model?: string;
-  /** Exit status: success / error / interrupted */
+  /** Exit status: success / error / interrupted / running */
   status: 'success' | 'error' | 'interrupted' | 'running';
-  /** Total event count */
-  totalEvents: number;
 }
 
 export interface RunEvent {
@@ -43,6 +41,5 @@ export function createEmptyRunSummary(
     startedAt: new Date().toISOString(),
     agent,
     status: 'running',
-    totalEvents: 0,
   };
 }

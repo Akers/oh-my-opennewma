@@ -5,6 +5,19 @@ import type { RunEvent, RunSummary } from './types';
 
 const RUN_JSON_FILENAME = 'run.json';
 const EVENTS_JSONL_FILENAME = 'events.jsonl';
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Validate sessionId to prevent path traversal attacks.
+ * @throws Error if sessionId contains disallowed characters
+ */
+function validateSessionId(sessionId: string): void {
+  if (!SESSION_ID_PATTERN.test(sessionId)) {
+    throw new Error(
+      `Invalid sessionId: "${sessionId}". Only alphanumeric, dash, and underscore characters are allowed.`,
+    );
+  }
+}
 
 /**
  * Ensure the run tracking directory exists for a project.
@@ -26,6 +39,7 @@ export function writeRunSummary(
   sessionId: string,
   summary: RunSummary,
 ): string {
+  validateSessionId(sessionId);
   const runDir = ensureRunDir(projectRoot);
   const sessionDir = join(runDir, sessionId);
   if (!existsSync(sessionDir)) {
@@ -46,6 +60,7 @@ export function appendRunEvent(
   sessionId: string,
   event: RunEvent,
 ): string {
+  validateSessionId(sessionId);
   const runDir = ensureRunDir(projectRoot);
   const sessionDir = join(runDir, sessionId);
   if (!existsSync(sessionDir)) {
