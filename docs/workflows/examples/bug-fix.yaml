@@ -1,0 +1,58 @@
+# Example: Bug Fix Workflow
+#
+# Analyzes a bug, proposes a fix, gets approval, applies the fix.
+#
+# Usage: /fixBugWorkflow <target-path>
+
+version: 1
+name: bug-fix
+description: "End-to-end bug analysis and fix with approval gate"
+
+max_concurrency: 2
+max_nodes: 10
+timeout_ms: 900000
+
+params:
+  target:
+    type: string
+    required: true
+  description:
+    type: string
+    required: true
+
+nodes:
+  - id: reproduce
+    type: agent
+    agent: explorer
+    prompt: |
+      Investigate the bug at {{params.target}}.
+      Bug description: {{params.description}}
+      Find the root cause and reproduction steps.
+
+  - id: fix
+    type: agent
+    agent: coder
+    depends_on: [reproduce]
+    prompt: |
+      Based on root cause analysis:
+      $reproduce.output
+
+      Fix the bug at {{params.target}}.
+      Ensure the fix doesn't break existing functionality.
+
+  - id: approve-fix
+    type: approval
+    depends_on: [fix]
+    prompt: "Review and approve the proposed fix for {{params.target}}"
+
+  - id: verify
+    type: agent
+    agent: coder
+    depends_on: [approve-fix]
+    trigger_rule: all_success
+    prompt: |
+      Verify the fix at {{params.target}}.
+      Run relevant tests and confirm the bug is resolved.
+    output_schema:
+      tests_passed: boolean
+      bug_fixed: boolean

@@ -1,0 +1,62 @@
+# Example: Parallel Analysis Workflow
+#
+# Runs multiple independent analyses in parallel, then aggregates.
+#
+# Usage: /analyzeWorkflow <target-path>
+
+version: 1
+name: parallel-analysis
+description: "Run security, performance, and style analysis in parallel"
+
+max_concurrency: 4
+max_nodes: 10
+timeout_ms: 600000
+
+params:
+  target:
+    type: string
+    required: true
+
+nodes:
+  - id: security
+    type: agent
+    agent: coder
+    prompt: |
+      Run security analysis on {{params.target}}.
+      Check for: injection, XSS, auth issues, secrets.
+    output_schema:
+      vulnerabilities: array
+      risk_level: string
+
+  - id: performance
+    type: agent
+    agent: coder
+    prompt: |
+      Run performance analysis on {{params.target}}.
+      Check for: N+1 queries, memory leaks, blocking I/O.
+    output_schema:
+      bottlenecks: array
+      score: number
+
+  - id: style
+    type: agent
+    agent: reviewer
+    prompt: |
+      Run code style analysis on {{params.target}}.
+      Check for: naming, formatting, complexity.
+    output_schema:
+      violations: array
+      score: number
+
+  - id: aggregate
+    type: agent
+    agent: coder
+    depends_on: [security, performance, style]
+    trigger_rule: all_success
+    prompt: |
+      Aggregate these analysis results:
+      Security: $security.output
+      Performance: $performance.output
+      Style: $style.output
+
+      Create a prioritized action plan.

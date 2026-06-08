@@ -1,0 +1,67 @@
+# Example: Code Review Workflow
+#
+# Runs code analysis then review with human approval.
+#
+# Usage: /reviewWorkflow <target-path>
+
+version: 1
+name: code-review
+description: "Automated code review with analysis and approval gate"
+
+max_concurrency: 2
+max_nodes: 10
+timeout_ms: 600000
+
+params:
+  target:
+    type: string
+    required: true
+  style:
+    type: string
+    required: false
+    default: "strict"
+
+nodes:
+  - id: analyze
+    type: agent
+    agent: explorer
+    prompt: |
+      Analyze the code at {{params.target}}.
+      Report: file count, complexity metrics, potential issues.
+    output_schema:
+      file_count: number
+      issues: array
+      complexity: number
+
+  - id: review
+    type: agent
+    agent: reviewer
+    depends_on: [analyze]
+    prompt: |
+      Based on analysis results:
+      $analyze.output
+
+      Review the code at {{params.target}} for:
+      - Security vulnerabilities
+      - Performance issues
+      - Code style ({{params.style}})
+    output_schema:
+      findings: array
+      score: number
+
+  - id: approve
+    type: approval
+    depends_on: [review]
+    prompt: |
+      Review findings are ready for {{params.target}}.
+      Approve to generate final report.
+
+  - id: report
+    type: agent
+    agent: coder
+    depends_on: [approve]
+    prompt: |
+      Generate a final review report based on:
+      Analysis: $analyze.output
+      Findings: $review.output
+      Format as markdown with sections.
